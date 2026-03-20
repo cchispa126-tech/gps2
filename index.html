@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Localizador GPS con Voz</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a237e, #4a148c);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .container {
+            max-width: 500px;
+            width: 100%;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 25px;
+        }
+        
+        .start-screen {
+            text-align: center;
+            padding: 40px 20px;
+        }
+        
+        .start-btn {
+            background: linear-gradient(45deg, #4fc3f7, #2979ff);
+            color: white;
+            border: none;
+            padding: 18px 40px;
+            font-size: 1.3rem;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+        
+        .main-content {
+            display: none;
+        }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            margin: 5px;
+        }
+        
+        .info-card {
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 15px;
+            margin: 15px 0;
+        }
+        
+        .coordinates {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        
+        .coordinate-item {
+            background: rgba(0,0,0,0.3);
+            padding: 10px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, #4fc3f7, #2979ff);
+            color: white;
+            flex: 1;
+        }
+        
+        .btn-speak {
+            background: linear-gradient(45deg, #ff6b6b, #ff8e53);
+            color: white;
+        }
+        
+        .btn-reset {
+            background: rgba(255,255,255,0.2);
+            color: white;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 15px 0;
+        }
+        
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: 4px solid #4fc3f7;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 10px auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error {
+            color: #ff8a80;
+            background: rgba(255,138,128,0.1);
+            padding: 10px;
+            border-radius: 8px;
+            display: none;
+            margin: 10px 0;
+        }
+        
+        .success {
+            color: #69f0ae;
+            background: rgba(105,240,174,0.1);
+            padding: 10px;
+            border-radius: 8px;
+            display: none;
+            margin: 10px 0;
+        }
+        
+        h1 {
+            font-size: 1.5rem;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        footer {
+            text-align: center;
+            font-size: 0.7rem;
+            margin-top: 20px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Pantalla de inicio con botón -->
+        <div id="startScreen" class="start-screen">
+            <i class="fas fa-microphone-alt" style="font-size: 60px; margin-bottom: 20px; color: #4fc3f7;"></i>
+            <h2>Bienvenido</h2>
+            <p style="margin: 15px 0;">Para usar la voz, haz clic en el botón de inicio.<br>Es necesario por seguridad del navegador.</p>
+            <button class="start-btn" id="startBtn">
+                ▶ INICIAR APLICACIÓN
+            </button>
+        </div>
+        
+        <!-- Contenido principal (oculto hasta hacer clic) -->
+        <div id="mainContent" class="main-content">
+            <h1><i class="fas fa-map-marker-alt"></i> Localizador GPS</h1>
+            
+            <div class="status-card">
+                <div id="status">Esperando ubicación...</div>
+                <div style="margin-top: 15px;">
+                    <button id="speakBtn" class="btn-speak">🔊 Decir Calle</button>
+                    <button id="stopBtn">⏹ Detener</button>
+                </div>
+                <div style="margin-top: 10px;">
+                    <label>
+                        <input type="checkbox" id="autoSpeak" checked> Voz automática
+                    </label>
+                </div>
+            </div>
+            
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Obteniendo ubicación...</p>
+            </div>
+            
+            <div class="error" id="error"></div>
+            <div class="success" id="success"></div>
+            
+            <div class="info-card">
+                <h3>📍 Coordenadas</h3>
+                <div class="coordinates">
+                    <div class="coordinate-item">
+                        <div>Latitud</div>
+                        <div id="lat">--</div>
+                    </div>
+                    <div class="coordinate-item">
+                        <div>Longitud</div>
+                        <div id="lng">--</div>
+                    </div>
+                </div>
+                <div id="accuracy"></div>
+            </div>
+            
+            <div class="info-card">
+                <h3>🏠 Dirección completa</h3>
+                <div id="address">Esperando ubicación...</div>
+            </div>
+            
+            <div class="info-card">
+                <h3>🛣 Calle actual</h3>
+                <div id="street">Esperando ubicación...</div>
+            </div>
+            
+            <div class="btn-group">
+                <button id="getLocationBtn" class="btn-primary">📍 Actualizar ubicación</button>
+                <button id="resetBtn" class="btn-reset">🔄 Reiniciar</button>
+            </div>
+            
+            <footer>
+                La voz funciona después de hacer clic en el botón de inicio
+            </footer>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    <script>
+        // Esperar a que el DOM esté listo
+        document.addEventListener('DOMContentLoaded', function() {
+            const startScreen = document.getElementById('startScreen');
+            const mainContent = document.getElementById('mainContent');
+            const startBtn = document.getElementById('startBtn');
+            
+            // Elementos principales
+            const statusEl = document.getElementById('status');
+            const latEl = document.getElementById('lat');
+            const lngEl = document.getElementById('lng');
+            const addressEl = document.getElementById('address');
+            const streetEl = document.getElementById('street');
+            const accuracyEl = document.getElementById('accuracy');
+            const getLocationBtn = document.getElementById('getLocationBtn');
+            const speakBtn = document.getElementById('speakBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            const successEl = document.getElementById('success');
+            const autoSpeakCheck = document.getElementById('autoSpeak');
+            
+            // Variables
+            let currentPosition = null;
+            let currentStreet = "";
+            let isSpeaking = false;
+            let speechSynth = window.speechSynthesis;
+            let watchId = null;
+            let autoSpeak = true;
+            
+            // Función para hablar
+            function speakText(text) {
+                if (!speechSynth) return;
+                
+                speechSynth.cancel();
+                
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'es-ES';
+                utterance.rate = 0.9;
+                
+                // Buscar voz en español
+                const voices = speechSynth.getVoices();
+                const spanishVoice = voices.find(v => v.lang.startsWith('es'));
+                if (spanishVoice) utterance.voice = spanishVoice;
+                
+                utterance.onend = function() {
+                    isSpeaking = false;
+                    speakBtn.innerHTML = '🔊 Decir Calle';
+                };
+                
+                utterance.onerror = function() {
+                    isSpeaking = false;
+                    speakBtn.innerHTML = '🔊 Decir Calle';
+                };
+                
+                speechSynth.speak(utterance);
+                isSpeaking = true;
+                speakBtn.innerHTML = '⏹ Detener';
+            }
+            
+            // Decir la calle
+            function speakStreet() {
+                if (isSpeaking) {
+                    speechSynth.cancel();
+                    isSpeaking = false;
+                    speakBtn.innerHTML = '🔊 Decir Calle';
+                    return;
+                }
+                
+                if (!currentStreet || currentStreet === "Calle no identificada") {
+                    speakText("No se pudo identificar la calle.");
+                } else {
+                    speakText(`Estás en la calle ${currentStreet}`);
+                }
+            }
+            
+            // Detener voz
+            function stopSpeech() {
+                if (speechSynth.speaking) {
+                    speechSynth.cancel();
+                    isSpeaking = false;
+                    speakBtn.innerHTML = '🔊 Decir Calle';
+                }
+            }
+            
+            // Obtener ubicación
+            function getLocation() {
+                if (!navigator.geolocation) {
+                    showError("Tu navegador no soporta geolocalización");
+                    return;
+                }
+                
+                loadingEl.style.display = 'block';
+                errorEl.style.display = 'none';
+                statusEl.textContent = 'Obteniendo ubicación...';
+                
+                navigator.geolocation.getCurrentPosition(
+                    function(position) {
+                        loadingEl.style.display = 'none';
+                        currentPosition = position;
+                        updateCoords(position.coords);
+                        getAddress(position.coords.latitude, position.coords.longitude);
+                        showSuccess("Ubicación obtenida");
+                        statusEl.textContent = 'Ubicación obtenida';
+                        
+                        if (watchId) navigator.geolocation.clearWatch(watchId);
+                        watchId = navigator.geolocation.watchPosition(
+                            (p) => updateCoords(p.coords),
+                            (e) => showError("Error al seguir ubicación"),
+                            { enableHighAccuracy: true }
+                        );
+                    },
+                    function(error) {
+                        loadingEl.style.display = 'none';
+                        let msg = "Error: ";
+                        if (error.code === 1) msg += "Permiso denegado";
+                        else if (error.code === 2) msg += "Ubicación no disponible";
+                        else if (error.code === 3) msg += "Tiempo agotado";
+                        else msg += "Error desconocido";
+                        showError(msg);
+                        statusEl.textContent = 'Error';
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            }
+            
+            function updateCoords(coords) {
+                latEl.textContent = coords.latitude.toFixed(6);
+                lngEl.textContent = coords.longitude.toFixed(6);
+                accuracyEl.textContent = `Precisión: ${Math.round(coords.accuracy)} metros`;
+            }
+            
+            async function getAddress(lat, lng) {
+                try {
+                    addressEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Obteniendo...';
+                    streetEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Obteniendo...';
+                    
+                    const response = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`
+                    );
+                    const data = await response.json();
+                    
+                    if (data && data.address) {
+                        addressEl.textContent = data.display_name || "Dirección no disponible";
+                        
+                        // Extraer calle
+                        let street = data.address.road || 
+                                     data.address.street || 
+                                     data.address.pedestrian || 
+                                     data.address.footway;
+                        
+                        if (!street) {
+                            if (data.address.village) street = "Cerca de " + data.address.village;
+                            else if (data.address.town) street = "Cerca de " + data.address.town;
+                            else if (data.address.city) street = "Cerca de " + data.address.city;
+                            else street = "Calle no identificada";
+                        }
+                        
+                        currentStreet = street;
+                        streetEl.textContent = street;
+                        
+                        if (autoSpeak && street !== "Calle no identificada") {
+                            setTimeout(() => speakStreet(), 500);
+                        }
+                    }
+                } catch (e) {
+                    addressEl.textContent = "Error al obtener dirección";
+                    streetEl.textContent = "Error";
+                }
+            }
+            
+            function showError(msg) {
+                errorEl.textContent = msg;
+                errorEl.style.display = 'block';
+                setTimeout(() => errorEl.style.display = 'none', 4000);
+            }
+            
+            function showSuccess(msg) {
+                successEl.textContent = msg;
+                successEl.style.display = 'block';
+                setTimeout(() => successEl.style.display = 'none', 3000);
+            }
+            
+            function resetLocation() {
+                stopSpeech();
+                if (watchId) navigator.geolocation.clearWatch(watchId);
+                currentPosition = null;
+                currentStreet = "";
+                latEl.textContent = '--';
+                lngEl.textContent = '--';
+                addressEl.textContent = 'Esperando ubicación...';
+                streetEl.textContent = 'Esperando ubicación...';
+                accuracyEl.textContent = '';
+                statusEl.textContent = 'Esperando ubicación...';
+                loadingEl.style.display = 'none';
+                speakBtn.innerHTML = '🔊 Decir Calle';
+                isSpeaking = false;
+            }
+            
+            // Auto speak toggle
+            autoSpeakCheck.addEventListener('change', function() {
+                autoSpeak = this.checked;
+            });
+            
+            // Event listeners
+            getLocationBtn.addEventListener('click', getLocation);
+            speakBtn.addEventListener('click', speakStreet);
+            stopBtn.addEventListener('click', stopSpeech);
+            resetBtn.addEventListener('click', resetLocation);
+            
+            // Cuando el usuario hace clic en INICIAR
+            startBtn.addEventListener('click', function() {
+                // Precargar voces
+                if (speechSynth) {
+                    speechSynth.getVoices();
+                }
+                
+                // Mostrar la aplicación
+                startScreen.style.display = 'none';
+                mainContent.style.display = 'block';
+                
+                // Obtener ubicación automáticamente
+                setTimeout(() => getLocation(), 500);
+            });
+        });
+    </script>
+</body>
+</html>
